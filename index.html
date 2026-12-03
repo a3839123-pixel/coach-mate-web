@@ -1076,7 +1076,7 @@ const NOTICE_KEY = "coach-mate-web-notice-dismissed";
  * 版本標記。顯示在設定頁最下面，教練唸得出來就知道他手上是哪一版，
  * 不用再猜是不是拿到舊的快取。每次改版就把這個字串往上加。
  */
-const BUILD = "2026-11-03 · cloud-17-pay-bottom";
+const BUILD = "2026-12-03 · cloud-18-unpaid";
 
 /** 開發者署名，顯示在設定頁的「關於」 */
 const DEVELOPER = "杯子蛋糕好好吃";
@@ -2079,6 +2079,32 @@ function renewalsOf(student) {
  * 回頭改續約紀錄的堂數，備註不會跟著動，於是好幾筆收費全停在同一個數字。
  * 改成存 renewalId，顯示時去讀活的堂數，改哪邊都不會再對不上。
  */
+
+function renewalPaymentState(student, record) {
+  const due = Math.max(0, Number(record.amount) || 0);
+  const received = paymentsOfRenewal(student, record.id)
+    .reduce((total, payment) => total + (Number(payment.amount) || 0), 0);
+  const outstanding = Math.max(0, due - received);
+  const ambiguous = outstanding > 0 && unlinkedPayments(student).some(p => (Number(p.amount) || 0) > 0);
+  return { outstanding, label: !outstanding ? "已付款" : ambiguous ? "待對帳"
+    : received > 0 ? "部分付款" : "未付款" };
+}
+
+function renewalPaymentBadge(student, record) {
+  const state = renewalPaymentState(student, record);
+  return '<span class="pill ' + (state.outstanding ? 'pill-warn' : 'pill-good') + '">'
+    + state.label + (state.outstanding ? '・待收 ' + money(state.outstanding) : '') + '</span>';
+}
+
+function studentPaymentBadge(student) {
+  const records = renewalsOf(student).filter(r => renewalPaymentState(student, r).outstanding > 0);
+  if (!records.length) return "";
+  const outstanding = records.reduce((total, r) => total + renewalPaymentState(student, r).outstanding, 0);
+  const ambiguous = records.some(r => renewalPaymentState(student, r).label === "待對帳");
+  return '<div style="margin-top:6px"><span class="pill pill-warn">'
+    + (ambiguous ? '待對帳' : '未付款') + '・待收 ' + money(outstanding) + '</span></div>';
+}
+
 function renewalOfPayment(student, payment) {
   if (!payment || !payment.renewalId) return null;
   return (student.renewals || []).find((r) => r.id === payment.renewalId) || null;
@@ -4205,6 +4231,7 @@ function viewStudents() {
                   ${s.remaining}<span class="muted" style="font-size:12px"> / ${currentPackageTotal(s)} 堂</span>
                   ${icon("pencil", 12)}
                 </button>
+                ${studentPaymentBadge(s)}
                 ${packageBreakdown(s) ? `<div class="muted" style="font-size:11px;text-align:right;margin-top:2px">${packageBreakdown(s)}</div>` : ""}
                 <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:5px">
                   <button class="btn btn-sm" type="button" data-action="renew" data-id="${s.id}">續約</button>
@@ -4749,6 +4776,7 @@ function studentDetailSheet(student) {
             <div class="muted" style="font-size:11px">上一堂收一堂</div>` : `
             <button class="mono btn-plain tap-adjust" type="button" data-detail-action="adjust"
                     title="點一下調整剩餘堂數" style="font-weight:600">${student.remaining}<span class="muted" style="font-size:12px"> / ${currentPackageTotal(student)} 堂</span>${icon("pencil", 12)}</button>
+            ${studentPaymentBadge(student)}
             ${packageBreakdown(student)
               ? `<div class="muted" style="font-size:11px">${packageBreakdown(student)}</div>`
               : ""}
@@ -5664,7 +5692,7 @@ function renewalHistoryBlock(student) {
             : ""}
           ${r.addOn ? '<span class="pill pill-info">加購・跟著主約</span>' : ""}
           ${isFirstPurchase(student, r) ? '<span class="pill pill-mute">首購</span>' : ""}
-          ${paymentsOfRenewal(student, r.id).length === 0 ? '<span class="pill pill-warn">沒有收費紀錄</span>' : ""}
+          ${renewalPaymentBadge(student, r)}
         </div>
         ${r.soldOn && r.soldOn !== r.date
           ? `<div class="row-sub">原本記 ${esc(r.soldOn)}，歸到主約後跟著主約的日期</div>` : ""}
@@ -5860,8 +5888,9 @@ function studentSheet(existing) {
       : `
         <div class="divider"></div>
         <div class="switch">
-          <label for="f-firstPayment">同時建立首次收費紀錄</label>
+          <label for="f-firstPayment">已付款（同時記錄首次收款）</label>
           <input id="f-firstPayment" name="firstPayment" type="checkbox" checked>
+          <p class="hint">尚未付款請取消勾選。購買堂數照常計入，上課照常扣堂，頁面會顯示未付款。</p>
         </div>
         <p class="hint">金額用「每堂費用 × 購買堂數」算。這筆錢如果已經在別的地方記過了就取消勾選。<br>
         首購一定會留下一筆續約紀錄（不算進「續約次數」）——不然這筆生意不會出現在銷售統計與業績抽成裡。</p>`}`,
@@ -6618,10 +6647,10 @@ function renewSheet(student) {
       </div>
       <p class="hint">補以前的紀錄用。堂數一樣算進「已購」與銷售統計，但<strong>不會加到剩餘堂數</strong>——那些課早就上完了，加上去會灌水。</p>
       <div class="switch">
-        <label for="f-recordPayment">同時新增收費紀錄</label>
+        <label for="f-recordPayment">已付款（同時記錄收款）</label>
         <input id="f-recordPayment" name="recordPayment" type="checkbox" checked>
       </div>
-      <p class="hint">這筆錢如果在「收費」那邊已經記過了，取消勾選，否則累計收費與月營收會重複計算。</p>`,
+      <p class="hint">尚未付款請取消勾選。確認續約後堂數會加入，上課照常扣堂，頁面會顯示未付款。收到款項後到「收費」新增，選擇對應的續約。</p>`,
     confirmLabel: isFirst ? "確認購買" : "確認續約",
     onConfirm: (form) => {
       const sessions = +form.elements.sessions.value || 0;
