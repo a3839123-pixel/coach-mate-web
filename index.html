@@ -1076,7 +1076,7 @@ const NOTICE_KEY = "coach-mate-web-notice-dismissed";
  * 版本標記。顯示在設定頁最下面，教練唸得出來就知道他手上是哪一版，
  * 不用再猜是不是拿到舊的快取。每次改版就把這個字串往上加。
  */
-const BUILD = "2026-12-03 · cloud-18-unpaid";
+const BUILD = "2026-12-03 · cloud-19-functional";
 
 /** 開發者署名，顯示在設定頁的「關於」 */
 const DEVELOPER = "杯子蛋糕好好吃";
@@ -11887,6 +11887,9 @@ function trainingContractProgress(student,selectedLesson=null) {
   return {bought,used,carry,addOn,main,estimated:Math.abs(finalSpent-recorded)>0.0001};
 }
 const TRAINING_EXERCISE_GROUPS = {
+  "壺鈴": ["壺鈴硬舉", "壺鈴相撲硬舉", "壺鈴羅馬尼亞硬舉", "壺鈴單腳羅馬尼亞硬舉", "壺鈴高腳杯深蹲", "壺鈴前架深蹲", "雙壺鈴前架深蹲", "壺鈴反向弓箭步", "壺鈴側弓箭步", "壺鈴擺盪", "單手壺鈴擺盪", "壺鈴交替擺盪", "壺鈴清鈴", "雙壺鈴清鈴", "壺鈴肩推", "壺鈴借力推舉", "壺鈴挺舉", "壺鈴抓舉", "壺鈴單臂划船", "壺鈴地板臥推", "壺鈴土耳其起身", "壺鈴風車", "壺鈴繞頭", "壺鈴八字繞腿", "壺鈴農夫走路", "壺鈴單邊提行", "壺鈴前架行走", "壺鈴過頭行走"],
+  "功能性訓練": ["農夫走路", "單邊農夫走路", "前架行走", "過頭行走", "熊爬", "側向熊爬", "螃蟹走路", "登山者", "波比跳", "開合跳", "高抬腿", "滑冰跳", "側向跨步", "側向跨步跳", "箱上跳", "箱上登階", "單腳平衡觸地", "藥球砸地", "藥球胸前傳球", "藥球旋轉拋牆", "藥球過頭後拋", "戰繩", "戰繩交替波浪", "戰繩雙手砸地", "雪橇推", "雪橇拉", "TRX划船", "TRX胸推", "TRX深蹲", "TRX反向弓箭步", "TRX腿彎舉", "TRX平板撐", "沙袋抱胸深蹲", "沙袋肩扛行走", "地雷管旋轉推", "Pallof抗旋轉推", "半跪姿抗旋轉推", "彈力帶伐木式", "彈力帶側走", "敏捷梯前進", "敏捷梯側向移動", "跳繩"],
+
   '腿部／臀部': ['深蹲','徒手深蹲','槓鈴背蹲','槓鈴前蹲','高腳杯深蹲','箱式深蹲','史密斯深蹲','相撲深蹲','哈克深蹲','腿推','單腳腿推','弓箭步','後跨弓箭步','行走弓箭步','側弓箭步','保加利亞分腿蹲','分腿蹲','登階','單腳蹲','硬舉','羅馬尼亞硬舉','相撲硬舉','六角槓硬舉','單腳羅馬尼亞硬舉','早安式','臀推','槓鈴臀推','單腳臀推','臀橋','單腳臀橋','腿屈伸','坐姿腿彎舉','俯臥腿彎舉','北歐腿彎舉','髖外展','髖內收','滑輪後踢腿','彈力帶側走','蚌殼式','站姿提踵','坐姿提踵','單腳提踵','壺鈴擺盪'],
   '背部': ['划船','滑輪下拉','寬握下拉','窄握下拉','反握下拉','直臂下拉','引體向上','輔助引體向上','反握引體向上','槓鈴划船','啞鈴划船','單臂啞鈴划船','坐姿划船','胸靠划船','T槓划船','地雷管划船','反向划船','滑輪單臂划船','機械式划船','面拉','啞鈴聳肩','槓鈴聳肩','背部伸展'],
   '胸部': ['伏地挺身','跪姿伏地挺身','上斜伏地挺身','下斜伏地挺身','槓鈴臥推','啞鈴臥推','上斜槓鈴臥推','上斜啞鈴臥推','下斜臥推','史密斯臥推','機械式胸推','滑輪胸推','啞鈴飛鳥','上斜啞鈴飛鳥','滑輪夾胸','蝴蝶機夾胸','雙槓撐體','啞鈴上拉'],
@@ -11917,7 +11920,7 @@ function trainingExercisePicker(current,onChoose) {
   const choose=name=>{finish();onChoose(name);};
   const update=()=>{
     const query=search.value.trim().toLocaleLowerCase();const group=picker.querySelector('select').value;
-    const filtered=catalog.filter(x=>(!group||x.group===group||(group==='熱身'&&TRAINING_EXERCISE_GROUPS['熱身'].includes(x.name)))&&(!query||x.name.toLocaleLowerCase().includes(query)));
+    const filtered=catalog.filter(x=>(!group||x.group===group||(TRAINING_EXERCISE_GROUPS[group]||[]).includes(x.name))&&(!query||x.name.toLocaleLowerCase().includes(query)));
     picker.querySelector('#cm-exercise-options').innerHTML=filtered.length?filtered.map(x=>`<button class="cm-exercise-option" type="button" data-exercise-name="${esc(x.name)}" aria-pressed="${x.name===current}"><span>${esc(x.name)}</span><small>${esc(group||x.group)}</small></button>`).join(''):'<p class="muted">沒有符合的動作，可以使用下方自訂名稱。</p>';
     const custom=picker.querySelector('#cm-custom-exercise');custom.hidden=!query||catalog.some(x=>x.name.toLocaleLowerCase()===query);custom.textContent='使用自訂動作：'+search.value.trim();
   };
