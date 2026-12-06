@@ -1076,7 +1076,7 @@ const NOTICE_KEY = "coach-mate-web-notice-dismissed";
  * 版本標記。顯示在設定頁最下面，教練唸得出來就知道他手上是哪一版，
  * 不用再猜是不是拿到舊的快取。每次改版就把這個字串往上加。
  */
-const BUILD = "2026-12-03 · cloud-19-functional";
+const BUILD = "2026-12-06 · cloud-20-functional-bottom";
 
 /** 開發者署名，顯示在設定頁的「關於」 */
 const DEVELOPER = "杯子蛋糕好好吃";
@@ -11913,7 +11913,7 @@ function trainingExercisePicker(current,onChoose) {
   const catalog=trainingExerciseCatalog();const picker=document.createElement('div');picker.className='cm-exercise-picker';
   picker.innerHTML=`<section class="cm-picker-card" role="dialog" aria-modal="true" aria-label="選擇訓練動作"><div class="cm-picker-heading"><h3>選擇訓練動作</h3><button type="button" class="btn btn-sm" id="cm-picker-close">關閉</button></div>
     <input type="search" id="cm-exercise-search" aria-label="搜尋動作" placeholder="搜尋動作，或輸入自訂動作名稱" maxlength="150">
-    <select id="cm-exercise-group" aria-label="動作分類"><option value="">全部分類</option>${['熱身',...Object.keys(TRAINING_EXERCISE_GROUPS).filter(g=>g!=='熱身'),'我的動作'].map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select>
+    <select id="cm-exercise-group" aria-label="動作分類"><option value="">全部分類</option>${['熱身',...Object.keys(TRAINING_EXERCISE_GROUPS).filter(g=>!['熱身','壺鈴','功能性訓練'].includes(g)),'我的動作','壺鈴','功能性訓練'].map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select>
     <div id="cm-exercise-options" role="list"></div><button type="button" class="btn btn-primary" id="cm-custom-exercise" hidden>使用自訂動作</button></section>`;
   host.append(picker);const search=picker.querySelector('#cm-exercise-search');
   const finish=()=>{picker.remove();};
