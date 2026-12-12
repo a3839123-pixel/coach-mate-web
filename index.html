@@ -26,6 +26,13 @@ body {padding-top:56px;}
 .cm-card {width:min(100%,460px);padding:24px;background:white;border:1px solid #d9dfe9;border-radius:18px;box-shadow:0 12px 40px #16213a12;}
 .cm-card label,.cm-exercise label {display:block;font-size:13px;margin:10px 0;}
 .cm-card input {display:block;width:100%;padding:12px;margin:6px 0 14px;border:1px solid #abb7c8;border-radius:8px;color:#16213a;background:white;}
+.cm-password {display:block;position:relative;}
+.cm-password input {padding-right:64px;}
+.cm-password-toggle {position:absolute;right:6px;top:50%;transform:translateY(calc(-50% - 4px));border:0;background:transparent;color:#40506b;font:inherit;font-size:13px;padding:8px;cursor:pointer;}
+#cm-login-submit {width:100%;min-height:48px;margin-top:6px;}
+.cm-remember {display:flex;align-items:flex-start;gap:8px;}
+.cm-card .cm-remember input {width:18px;height:18px;margin:1px 0 0;flex:none;}
+.cm-remember small {display:block;color:#5b6a82;margin-top:2px;}
 .cm-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}
 .cm-exercise,.cm-history {padding:12px;margin:12px 0;border:1px solid var(--line,#ccd2dc);border-radius:12px;}
 .cm-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
@@ -1066,8 +1073,8 @@ function showFatal(message, file, line) {
  */
 const ANNOUNCEMENT = {
   id: "2026-10-24-cloud",
-  title: "每堂訓練與雲端同步",
-  body: "從上方「訓練紀錄」選擇學生與課程，就能填寫動作、重量、次數與組數。離開前請確認上方顯示「已與雲端同步」。",
+  title: "整份帳本與雲端同步",
+  body: "學生、課表、收費與每堂訓練都會同步到你的雲端帳本，這台裝置也會留一份暫存。離開前請確認上方顯示「已與雲端同步」。",
 };
 
 const NOTICE_KEY = "coach-mate-web-notice-dismissed";
@@ -1076,7 +1083,7 @@ const NOTICE_KEY = "coach-mate-web-notice-dismissed";
  * 版本標記。顯示在設定頁最下面，教練唸得出來就知道他手上是哪一版，
  * 不用再猜是不是拿到舊的快取。每次改版就把這個字串往上加。
  */
-const BUILD = "2026-12-06 · cloud-20-functional-bottom";
+const BUILD = "2026-12-12 · cloud-21-first-batch";
 
 /** 開發者署名，顯示在設定頁的「關於」 */
 const DEVELOPER = "杯子蛋糕好好吃";
@@ -1111,7 +1118,7 @@ const GUIDE_MD = `
 
 ## 同步
 
-按儲存後會先暫存再上傳；離開前確認上方顯示「已與雲端同步」。其他裝置約每 15 秒檢查更新；編輯視窗開啟時不套用更新，避免清掉未儲存的輸入。登入和首次開啟需要網路。
+整份帳本（學生、課表、收費、續約與每堂訓練）按儲存後會先在這台裝置暫存，再上傳到你的雲端帳本；離開前確認上方顯示「已與雲端同步」。其他裝置約每 15 秒檢查更新；編輯視窗開啟時不套用更新，避免清掉未儲存的輸入。登入和首次開啟需要網路。
 
 若有同步衝突，兩邊資料不會自動合併。請到「帳號／同步」先下載本機完整備份，再決定改用雲端版本。裝置暫存空間不足時，請保持頁面開啟並立即下載備份。
 
@@ -1126,7 +1133,7 @@ const GUIDE_MD = `
 
 /* ════════════════════════════════════════════════
    1. 儲存層
-   資料存在瀏覽器 localStorage，換裝置要用匯出／匯入搬。
+   整份帳本同步到雲端，瀏覽器 localStorage 只留這台裝置的暫存與舊版資料。
    ════════════════════════════════════════════════ */
 
 const KEY = "coach-mate-web-v1";
@@ -3302,6 +3309,7 @@ const TABS = [
 ];
 
 let tab = "dashboard";
+let lowSessionsExpanded = false;   // 總覽「堂數快用完」是否展開全部
 let selectedDate = today();
 let weekAnchor = today();
 
@@ -3371,9 +3379,10 @@ function openSheet({ title, body, confirmLabel = "儲存", closeLabel = "取消"
   });
   if (onMount) onMount(scrim);
   // 只有空白表單（新增）才把游標放進第一格。編輯既有資料時第一格多半是姓名，
-  // 自動聚焦會直接彈出鍵盤、看起來像逼人改名字。
+  // 自動聚焦會直接彈出鍵盤、看起來像逼人改名字。搜尋框也跳過——
+  // 排課／選學生時先看到整張表單，要找人再自己點搜尋框。
   const first = scrim.querySelector(
-    "#sheet-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]), #sheet-form textarea");
+    "#sheet-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]), #sheet-form textarea");
   if (autoFocus && first && !first.value) first.focus();
 }
 
@@ -3515,8 +3524,8 @@ function wireDurationPicker(root) {
  *  2. **目前選到的那位一定留著**，就算他不符合現在打的字。不然重建之後
  *     選取值會掉，存下去就是「未指定學生」。
  *
- * 打的字剛好只對到一位時直接幫他選起來（第二位不自動選——空白的「一對一」
- * 本身就是一個有意義的選擇）。
+ * 篩選只縮小名單，**不自動選人**——預設是「請選擇學生」，打字搜尋後
+ * 還是要自己點選，免得存到搜尋結果的第一位。
  */
 function wireStudentSearch(root) {
   const box = root.querySelector("[data-student-search]");
@@ -3536,18 +3545,19 @@ function wireStudentSearch(root) {
     const hitIds = new Set(hits.map((st) => st.id));
 
     for (const sel of sels) {
-      const required = sel === sels[0];        // 「學生」是必填，沒有空白選項
+      const isStudent = sel === sels[0];
       const chosen = sel.value;
       // 選到的那位不符合現在打的字時，兩個欄位的處理刻意不一樣：
-      //  - 學生：改選第一個符合的（打字就是為了換人），清單裡也不留那個不相干的名字
+      //  - 學生：回到「請選擇學生」，不自動改選搜尋結果的第一位（防存錯人）。
+      //    還沒打字時例外：從學生卡／總覽快捷帶進來的人（可能已封存、
+      //    不在搜尋名單裡）要留著，不能一開表單就被清掉。
       //  - 第二位：留著。他是刻意選的，篩選不該把人默默拿掉變成「一對一」
-      // 但一個都篩不到時「學生」還是要留著原本那位 —— 必填欄位不能變成空的。
-      const keepChosen = !required || !hits.length || hitIds.has(chosen);
+      const keepChosen = !isStudent || !q || !chosen || hitIds.has(chosen);
       const keep = all.get(sel).filter((o) =>
         !o.v || (keepChosen && o.v === chosen) || hitIds.has(o.v));
       sel.innerHTML = keep.map((o) =>
         `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join("");
-      sel.value = keepChosen ? chosen : hits[0].id;
+      sel.value = keepChosen ? chosen : "";
     }
 
     if (hint) {
@@ -3769,11 +3779,20 @@ function tile({ value, unit = "", label, note = "", iconName = "clock", color = 
    5. 各頁面
    ════════════════════════════════════════════════ */
 
+function switchTab(next) {
+  tab = next;
+  render();
+  // 實際捲動的是 window（#view 不是捲動容器），切頁時回到頂部；
+  // 編輯後一般的 render() 不走這裡，捲動位置才不會被打斷
+  window.scrollTo(0, 0);
+}
+
 function render() {
   applyTheme();
   renderNav();
   const view = $("#view");
-  view.innerHTML = noticeBanner() + ({
+  // 公告只出現在總覽，其他頁不再被同一張卡佔掉版面
+  view.innerHTML = (tab === "dashboard" ? noticeBanner() : "") + ({
     dashboard: viewDashboard,
     students: viewStudents,
     calendar: viewCalendar,
@@ -3781,7 +3800,6 @@ function render() {
     analysis: viewAnalysis,
     settings: viewSettings,
   })[tab]();
-  view.scrollTop = 0;
   // 重畫之後把搜尋條件套回去，不然編輯完一位學生，畫面會突然跳回全部
   if (tab === "students") applyStudentSearch();
 }
@@ -3821,7 +3839,9 @@ function viewDashboard() {
 
   const lowAt = Math.max(1, +S.settings.lowSessions || 3);
   const expiring = students.filter((s) => s.remaining > 0 && s.remaining <= lowAt)
-    .sort((a, b) => a.remaining - b.remaining);
+    .sort((a, b) => a.remaining - b.remaining
+      || (a.expiry || "9999-12-31").localeCompare(b.expiry || "9999-12-31"));
+  const expiringShown = lowSessionsExpanded ? expiring : expiring.slice(0, 5);
 
   const conv = conversionStats(ym);
   return `
@@ -3869,9 +3889,9 @@ function viewDashboard() {
         <section class="card">
           <div class="sec-head">
             <h2 class="sec-title">堂數快用完</h2>
-            <span class="sec-sub">剩 ${lowAt} 堂以內</span>
+            <span class="sec-sub">剩 ${lowAt} 堂以內${expiring.length ? `・${expiring.length} 位` : ""}</span>
           </div>
-          ${expiring.length ? expiring.map((s) => `
+          ${expiring.length ? expiringShown.map((s) => `
             <div class="row">
               <span class="dot" style="background:${esc(s.color)}"></span>
               <div class="row-main">
@@ -3881,8 +3901,18 @@ function viewDashboard() {
               </div>
               <div class="row-end">
                 <span class="pill ${s.remaining <= 1 ? "pill-crit" : "pill-warn"}">剩 ${s.remaining} 堂</span>
+                <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:5px">
+                  <button class="btn btn-sm" type="button" data-action="renew" data-id="${s.id}">續約</button>
+                  <button class="btn btn-sm btn-primary" type="button" data-action="schedule-for" data-id="${s.id}"
+                          title="幫 ${esc(s.name || "")} 排一堂課">排課</button>
+                </div>
               </div>
-            </div>`).join("") : `<p class="empty">沒有人快用完堂數。</p>`}
+            </div>`).join("") + (expiring.length > 5 ? `
+            <div style="margin-top:10px">
+              <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-low-sessions"
+                      aria-expanded="${lowSessionsExpanded}">${lowSessionsExpanded
+                        ? "收合" : `展開全部 ${expiring.length} 位`}</button>
+            </div>` : "") : `<p class="empty">沒有人快用完堂數。</p>`}
         </section>
 
         <section class="card">
@@ -3962,8 +3992,8 @@ function welcomeView() {
       ${standaloneEmptyNotice()}
       <section class="card">
         <div class="note-box" style="margin-bottom:16px">
-          這份資料<strong>只存在你自己的瀏覽器裡</strong>，其他教練看不到，你也看不到別人的。
-          從新增第一位學生開始就可以了。
+          這份帳本會同步到<strong>你自己的雲端帳號</strong>，這台裝置也會留一份暫存；
+          其他教練看不到，你也看不到別人的。從新增第一位學生開始就可以了。
         </div>
 
         <div class="sec-head"><h2 class="sec-title">先做這三件事</h2></div>
@@ -4009,10 +4039,10 @@ function welcomeView() {
         <section class="card">
           <div class="sec-head"><h2 class="sec-title">資料會留著嗎？</h2></div>
           <p class="row-sub" style="margin:0 0 12px">
-            會。關掉再打開、隔天再來都還在，因為它存在這台裝置的這個瀏覽器裡。
-            但清除瀏覽器資料、換手機、用無痕模式就會不見，
-            iPhone 的 Safari 還會在你很久沒打開時自動清掉。
-            說明裡寫了兩個防止資料消失的做法，花兩分鐘設定好就沒事了。
+            會。整份帳本會同步到你的雲端帳號，這台裝置也會留一份暫存，
+            換手機或電腦登入同一個帳號就能接著用。離開前確認上方顯示
+            「已與雲端同步」；還沒同步完就清除瀏覽器資料，暫存的修改可能不見，
+            所以偶爾匯出一份備份還是最保險。
           </p>
           <button class="btn btn-primary" type="button" data-action="open-guide">看使用說明</button>
         </section>
@@ -4165,7 +4195,8 @@ function viewStudents() {
           // 所以「上了幾堂」旁邊直接把金額寫出來，不用自己乘。
           const usedValue = used.count * sessionPrice(s);
           return `
-          <div class="row" data-student-row
+          <div class="row" data-student-row data-action="view-student" data-id="${s.id}"
+               style="cursor:pointer" title="查看學生資料"
                data-search-key="${esc(`${s.name || ""} ${s.phone || ""}`.toLowerCase())}">
             <span class="dot" style="background:${esc(s.color)}"></span>
             <div class="row-main">
@@ -4218,7 +4249,9 @@ function viewStudents() {
                 // 上下跳（2026-09-08 標籤那次踩過同一個坑）。說明寫在詳情頁。
                 isPerSession(s) ? `
                 <div class="mono" style="font-weight:600">單堂制</div>
-                <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:5px">
+                <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:5px">
+                  <button class="btn btn-sm" type="button" data-action="schedule-for" data-id="${s.id}">排課</button>
+                  <button class="btn btn-sm" type="button" data-action="student-training" data-id="${s.id}">紀錄</button>
                   <button class="btn btn-sm" type="button" data-action="pay-student" data-id="${s.id}">記收費</button>
                   <button class="btn btn-sm" type="button" data-action="edit-student" data-id="${s.id}">編輯</button>
                 </div>` : `
@@ -4233,7 +4266,9 @@ function viewStudents() {
                 </button>
                 ${studentPaymentBadge(s)}
                 ${packageBreakdown(s) ? `<div class="muted" style="font-size:11px;text-align:right;margin-top:2px">${packageBreakdown(s)}</div>` : ""}
-                <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:5px">
+                <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:5px">
+                  <button class="btn btn-sm" type="button" data-action="schedule-for" data-id="${s.id}">排課</button>
+                  <button class="btn btn-sm" type="button" data-action="student-training" data-id="${s.id}">紀錄</button>
                   <button class="btn btn-sm" type="button" data-action="renew" data-id="${s.id}">續約</button>
                   <button class="btn btn-sm" type="button" data-action="edit-student" data-id="${s.id}">編輯</button>
                 </div>`}
@@ -6990,16 +7025,24 @@ function lessonSheet(existing, presetKind = "lesson", presetStudentId = "") {
     id: uid(), date: selectedDate, start: "09:00",
     end: timeOf(minutesOf("09:00") + S.settings.defaultDuration),
     status: "scheduled", notes: "", location: "",
-    // 預設選第一位時，要跟下拉裡看到的順序一致（照筆畫的第一位）。
-    // 從「太久沒上課」那一列按過來時直接帶那位（`presetStudentId`）——
+    // 預設不選人（下拉停在「請選擇學生」），忘記選就存不出去，防存錯人。
+    // 從學生卡／總覽快捷按過來時直接帶那位（`presetStudentId`）——
     // 從名單看到人再自己去下拉裡找一次，是這個功能最容易白做的一段。
-    studentId: presetStudentId || activeStudentsByName()[0]?.id || "", partnerId: "",
+    studentId: presetStudentId || "", partnerId: "",
     kind: presetKind, outcome: "pending", color: "", leadId: "",
     consumed: false, partnerConsumed: false, owed: false, partnerOwed: false,
     createdAt: new Date().toISOString(),
   };
   const dur = durationOf(l) || S.settings.defaultDuration;
   const assessing = isAssessment(l);
+  // 學生下拉：第一格是「請選擇學生」。帶進來的人若已封存、不在名單裡，
+  // 把他補進選項，預選才不會默默掉回空白
+  const lessonStudentOptions = studentOptions(true, "請選擇學生", { showRemaining: true });
+  if (l.studentId && !lessonStudentOptions.some(([v]) => v === l.studentId)) {
+    const preset = studentById(l.studentId);
+    if (preset) lessonStudentOptions.splice(1, 0,
+      [preset.id, `${preset.name || "（未命名）"}（剩 ${preset.remaining || 0} 堂）`]);
+  }
 
   // 正課一定要有學生；檢測的對象還不是學生，沒有學生也能排
   if (!assessing && !activeStudents().length && !existing) {
@@ -7026,14 +7069,13 @@ function lessonSheet(existing, presetKind = "lesson", presetStudentId = "") {
         </p>`}
 
       <div data-kind-block="lesson" ${assessing ? 'hidden' : ''}>
-        ${activeStudentsByName().length > 6 ? `
-          <div class="field">
-            <label for="f-studentSearch">找學生</label>
-            <input id="f-studentSearch" type="search" autocomplete="off"
-                   placeholder="搜尋姓名、電話或備註" data-student-search>
-            <span class="hint" data-student-search-hint></span>
-          </div>` : ""}
-        ${fieldSelect("studentId", "學生", studentOptions(false, "", { showRemaining: true }), l.studentId)}
+        <div class="field">
+          <label for="f-studentSearch">找學生</label>
+          <input id="f-studentSearch" type="search" autocomplete="off"
+                 placeholder="搜尋姓名、電話或備註" data-student-search>
+          <span class="hint" data-student-search-hint></span>
+        </div>
+        ${fieldSelect("studentId", "學生", lessonStudentOptions, l.studentId)}
         ${fieldSelect("partnerId", "共同課第二位", studentOptions(true, "（沒有，一對一）", { showRemaining: true }), l.partnerId)}
       </div>
 
@@ -7165,7 +7207,7 @@ function lessonSheet(existing, presetKind = "lesson", presetStudentId = "") {
       // ── 正課 ──────────────────────────────────────────
       const studentId = form.elements.studentId.value;
       const partnerId = form.elements.partnerId.value;
-      if (!studentId) { toast("請選一位學生"); return false; }
+      if (!studentId) { toast("請選擇學生"); return false; }
       if (partnerId && partnerId === studentId) { toast("共同課的兩位不能是同一人"); return false; }
 
       const repeat = existing ? 1 : +form.elements.repeat.value || 1;
@@ -7695,7 +7737,8 @@ function renewalOptions(student) {
 
 /** 收費表單裡「對應的續約」那一格。學生換了要整格重畫，選項不一樣。 */
 function renewalPickField(student, value) {
-  if (!student) return "";
+  // 還沒選學生時不要拿別人的續約來填——先講清楚選了人才有得對應
+  if (!student) return `<p class="hint">先選擇學生，才能對應他的續約紀錄。</p>`;
   const rs = renewalsOf(student);
   if (!rs.length) {
     return `<p class="hint">${esc(student.name || "這位學生")}還沒有續約紀錄，這筆收費沒有可以對應的對象。</p>`;
@@ -7739,6 +7782,14 @@ function paymentSheet(student = null, payment = null) {
   if (!activeStudents().length) { toast("請先新增至少一位學生"); return; }
   const editing = !!(student && payment);
   const owner = editing ? student : null;
+  // 預設不選人（下拉停在「請選擇學生」），忘記選就存不出去，防記錯人。
+  // 從學生那一列按「記收費」進來時直接帶那位；帶進來的人若已封存、
+  // 不在名單裡，把他補進選項，預選才不會默默掉回空白。
+  const payStudentOptions = studentOptions(true, "請選擇學生");
+  if (!editing && student && !payStudentOptions.some(([v]) => v === student.id)) {
+    payStudentOptions.splice(1, 0,
+      [student.id, (student.name || "（未命名）") + (student.status === "archived" ? "（封存）" : "")]);
+  }
 
   openSheet({
     title: editing ? "編輯收費" : "新增收費",
@@ -7751,9 +7802,15 @@ function paymentSheet(student = null, payment = null) {
            </div>`
         // 從學生那一列按「記收費」進來時，人已經指定好了，下拉要預先選他
         // （還是可以改，因為這張表單本來就能幫任何人記一筆）。
-        : fieldSelect("studentId", "學生", studentOptions(false),
-                      (student || activeStudentsByName()[0]).id)}
-      <div data-renewal-pick>${renewalPickField(owner || student || activeStudentsByName()[0], editing ? payment.renewalId : "")}</div>
+        // 從收費頁「新增收費」進來、沒指定人時停在「請選擇學生」。
+        : `<div class="field">
+             <label for="f-studentSearch">找學生</label>
+             <input id="f-studentSearch" type="search" autocomplete="off"
+                    placeholder="搜尋姓名、電話或備註" data-student-search>
+             <span class="hint" data-student-search-hint></span>
+           </div>
+           ${fieldSelect("studentId", "學生", payStudentOptions, student ? student.id : "")}`}
+      <div data-renewal-pick>${renewalPickField(owner || student || null, editing ? payment.renewalId : "")}</div>
       <p class="hint" data-link-warn hidden></p>
       <div class="seg" style="max-width:260px;margin-bottom:8px" data-price-toggle hidden>
         ${[["total", "輸入總額"], ["unit", "輸入單價"]].map(([v, t], i) =>
@@ -7846,7 +7903,9 @@ function paymentSheet(student = null, payment = null) {
         if (amountLabel) amountLabel.textContent = unit ? "每堂單價" : "金額";
         if (!hint) return;
         if (!n) {
-          hint.textContent = "這位學生還沒有堂數可以換算，這一格填實收的金額。";
+          hint.textContent = currentStudent()
+            ? "這位學生還沒有堂數可以換算，這一格填實收的金額。"
+            : "先選擇學生；金額這一格填實收的金額，選好學生後會顯示堂數換算。";
         } else if (!v) {
           hint.textContent = `堂數用「${from}」的 ${n} 堂。存進去的一律是總額。`;
         } else {
@@ -7871,18 +7930,28 @@ function paymentSheet(student = null, payment = null) {
       });
 
       if (studentSel) {
-        studentSel.addEventListener("change", () => {
+        // 搜尋只篩選、不自動選人（wireStudentSearch）；但搜尋把已選的人
+        // 篩掉時下拉會回到「請選擇學生」，而且不會觸發 change——
+        // 續約欄與金額提示要自己跟上，不能還留著上一位的。
+        let lastStudentId = studentSel.value;
+        const syncStudent = () => {
+          if (studentSel.value === lastStudentId) return;
+          lastStudentId = studentSel.value;
           const box = root.querySelector("[data-renewal-pick]");
           if (box) box.innerHTML = renewalPickField(studentById(studentSel.value), "");
           setMode("total");   // 換人之後堂數的來源也換了，別停在單價
           refresh();
-        });
+        };
+        wireStudentSearch(root);
+        studentSel.addEventListener("change", syncStudent);
+        const searchBox = root.querySelector("[data-student-search]");
+        if (searchBox) searchBox.addEventListener("input", syncStudent);
       }
       refresh();
     },
     onConfirm: (form) => {
       const st = editing ? student : studentById(form.elements.studentId.value);
-      if (!st) return false;
+      if (!st) { toast("請選擇學生"); return false; }
       // 選項是從這位學生的續約長出來的，但表單值仍要驗一次 ——
       // 換過學生之後留在 DOM 裡的舊值不能直接信。
       const picked = form.elements.renewalId ? form.elements.renewalId.value : "";
@@ -9358,7 +9427,7 @@ function viewSettings() {
     <div class="page-head">
       <div>
         <h1 class="page-title">設定</h1>
-        <p class="page-sub">資料存在這台裝置的瀏覽器裡</p>
+        <p class="page-sub">整份帳本同步到雲端，這台裝置留一份暫存</p>
       </div>
     </div>
 
@@ -9778,9 +9847,11 @@ function viewSettings() {
           <span class="sec-sub">${S.students.length} 位學生・${S.lessons.length} 堂課・${S.leads.length} 筆名單</span>
         </div>
         <p class="row-sub" style="margin:0 0 12px">
-          資料只存在<strong>這台裝置的這個瀏覽器</strong>裡，沒有上傳到任何地方，也不會跟其他人的混在一起。
-          關掉再打開都還在，但這幾種情況會不見：清除瀏覽器資料、換裝置或換瀏覽器、用無痕模式、
-          以及 Safari 在你很久沒打開這個網站時自動清掉。<strong>養成偶爾匯出一份備份的習慣。</strong>
+          整份帳本（學生、課表、收費、續約與訓練紀錄）會同步到<strong>你自己的雲端帳號</strong>，
+          這台裝置的瀏覽器也會留一份暫存，不會跟其他人的混在一起。換裝置或換瀏覽器時，
+          登入同一個帳號就能接著用；離開前請確認上方顯示「已與雲端同步」，
+          還沒同步完的修改只在這台裝置的暫存裡，清除瀏覽器資料就可能不見。
+          <strong>養成偶爾匯出一份備份的習慣</strong>，多一層保險。
           匯出的檔案和 iOS 版「教練小幫手」互通，可以互相搬。
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -9835,11 +9906,13 @@ function viewSettings() {
         </div>
         ${isStandalone() ? `
           <p class="row-sub" style="margin:0">
-            你現在就是從主畫面圖示打開的。以後都從這個圖示進來，資料才不會分成兩份。
+            你現在就是從主畫面圖示打開的。登入同一個帳號，看到的是同一份雲端帳本；
+            以後都從這個圖示進來最方便。
           </p>` : `
           <p class="row-sub" style="margin:0 0 11px">
-            <strong>注意順序：</strong>主畫面的圖示跟現在這個瀏覽器，資料是<u>分開</u>存的
-            （iPhone 的規則）。已經有資料的話，這裡會幫你把資料一起帶過去。
+            主畫面的圖示跟現在這個瀏覽器，<strong>本機暫存是分開的</strong>（iPhone 的規則），
+            但登入同一個帳號會讀到同一份雲端帳本。若這台瀏覽器裡還有舊版的本機資料，
+            這裡可以幫你把資料一起帶過去。
           </p>
           <button class="btn btn-primary btn-sm" type="button" data-action="add-to-home">怎麼加？</button>`}
       </section>
@@ -10737,7 +10810,7 @@ function seedDemo() {
 
 document.addEventListener("click", (e) => {
   const navBtn = e.target.closest("[data-tab]");
-  if (navBtn) { tab = navBtn.dataset.tab; render(); return; }
+  if (navBtn) { switchTab(navBtn.dataset.tab); return; }
 
   if (e.target.closest("#theme-btn")) {
     const order = ["auto", "light", "dark"];
@@ -10757,14 +10830,21 @@ document.addEventListener("click", (e) => {
   }
 
   switch (action) {
-    case "goto": tab = value; render(); break;
+    case "goto": switchTab(value); break;
     case "open-guide": guideSheet(); break;
+    case "toggle-low-sessions": lowSessionsExpanded = !lowSessionsExpanded; render(); break;
     case "dismiss-notice":
       try { localStorage.setItem(NOTICE_KEY, ANNOUNCEMENT.id); } catch (err) {}
       render();
       break;
     case "new-student": studentSheet(null); break;
-    case "view-student": studentTrainingEntry(studentById(id)); break;
+    // 點學生卡／姓名進學生詳情；訓練紀錄走卡片上的「紀錄」按鈕
+    case "view-student": {
+      const st = studentById(id);
+      if (st) studentDetailSheet(st); else toast("找不到這位學生");
+      break;
+    }
+    case "student-training": studentTrainingEntry(studentById(id)); break;
     case "edit-student": studentSheet(studentById(id)); break;
     case "view-training": calendarTrainingEntry(id, el.dataset.studentId); break;
     case "renew": renewSheet(studentById(id)); break;
@@ -11044,6 +11124,8 @@ function applyStudentSearch() {
 
 document.addEventListener("input", (e) => {
   if (!e.target.matches("[data-student-search]")) return;
+  // 表單裡的找學生搜尋（排課／收費）只篩下拉，不要連背後的學生列表一起篩
+  if (e.target.closest(".scrim")) return;
   studentSearch = e.target.value;
   applyStudentSearch();
 });
@@ -11420,8 +11502,9 @@ async function addToHomeSheet() {
 
       ${hasData ? `
         <div class="note-box" style="margin-bottom:12px">
-          <strong>重要：主畫面的圖示跟現在這個瀏覽器，資料是分開的。</strong>
-          你現在的 ${S.students.length} 位學生<u>不會</u>自動跑過去。
+          <strong>主畫面的圖示跟現在這個瀏覽器，本機暫存是分開的。</strong>
+          登入同一個帳號會讀到同一份雲端帳本（你現在的 ${S.students.length} 位學生都在裡面）；
+          下面帶過去的是這台瀏覽器目前這一份，適合舊版資料還沒同步時用。
           ${tooBig
             ? `你的資料量比較大，沒辦法用網址帶過去。請改走這條：
                先按「複製備份文字」把資料複製起來 → 加到主畫面 → 打開桌面圖示 →
@@ -11431,7 +11514,7 @@ async function addToHomeSheet() {
         </div>` : `
         <div class="note-box" style="margin-bottom:12px">
           你現在還沒有資料，<strong>這是最好的時機</strong>——先加到主畫面，
-          之後都從桌面圖示開來輸入，就不會有資料分兩邊的問題。
+          之後都從桌面圖示登入同一個帳號使用，資料會同步到雲端帳本。
         </div>`}
 
       <p style="font-weight:650;margin:0 0 6px">加入的步驟</p>
@@ -11461,9 +11544,9 @@ async function addToHomeSheet() {
 }
 
 /**
- * 從主畫面圖示打開、但裡面是空的——這幾乎一定是
- * 「在 Safari 裡建了資料，加到主畫面後看不到」那個情況。
- * 直接把原因跟解法講清楚，不要讓人以為資料不見了。
+ * 從主畫面圖示打開、但裡面是空的——雲端帳本還沒有資料，
+ * 或舊版資料只留在 Safari 的本機暫存裡。把兩種情況講清楚，
+ * 不要讓人以為資料不見了。
  */
 function standaloneEmptyNotice() {
   if (!isStandalone()) return "";
@@ -11472,11 +11555,12 @@ function standaloneEmptyNotice() {
     <section class="card" style="border:1px solid var(--warn)">
       <div class="sec-head"><h2 class="sec-title">這裡是空的？你的資料還在</h2></div>
       <p class="row-sub" style="margin:0 0 10px">
-        主畫面的圖示跟瀏覽器裡的網頁，<strong>資料是分開存的</strong>（這是 iPhone 的規則，
-        不是資料不見了）。之前在瀏覽器裡輸入的學生，還好好地留在那邊。
+        先確認你登入的是平常那個帳號——同一帳號在主畫面圖示與瀏覽器裡，
+        看到的是同一份雲端帳本。若舊版資料只留在 Safari 的本機暫存裡
+        （主畫面圖示的暫存跟瀏覽器分開，這是 iPhone 的規則），資料還在那邊，沒有不見。
       </p>
       <p class="row-sub" style="margin:0 0 12px">
-        搬過來的方法：回到<strong>瀏覽器</strong>打開同一個網址 → 設定 →
+        把舊資料搬過來的方法：回到<strong>瀏覽器</strong>打開同一個網址 → 設定 →
         <strong>複製備份文字</strong> → 回到這個圖示 → 下面的<strong>貼上備份文字</strong> → 取代全部。
       </p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -11621,30 +11705,47 @@ function cloudShowLogin(message='') {
   C.ready=false;
   const gate=cloudGate('Coach Mate 雲端版', `<p>登入後查看學生、課程與訓練紀錄。</p>
     <form id="cm-login"><label>電子郵件<input name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-    <label>密碼<input name="password" type="password" autocomplete="current-password" required></label>
-    <label style="display:flex;align-items:center;gap:8px"><input id="cm-remember-email" type="checkbox" checked style="width:18px;height:18px;margin:0">在這台裝置記住電子郵件</label>
-    <button class="btn btn-primary" type="submit">登入</button><p id="cm-login-message" role="status">${esc(message)}</p></form>
-    <p class="hint">帳號請先在 Supabase 的 Authentication → Users 建立。密碼不用傳給任何人。</p>`);
+    <label>密碼<span class="cm-password"><input name="password" type="password" autocomplete="current-password" required><button class="cm-password-toggle" type="button" id="cm-toggle-password" aria-label="顯示密碼" aria-pressed="false">顯示</button></span></label>
+    <label class="cm-remember"><input id="cm-remember-email" type="checkbox"><span>在這台裝置記住電子郵件<small>只記住電子郵件，不會儲存密碼。</small></span></label>
+    <button class="btn btn-primary" id="cm-login-submit" type="submit">登入</button><p id="cm-login-message" role="status">${esc(message)}</p></form>
+    <p class="hint">帳號由管理員開通；尚未開通或忘記密碼，請聯絡管理員。密碼不用傳給任何人。</p>`);
   // Only the email is stored locally; never persist the password here.
   const rememberedEmailKey='coach-mate:remembered-email';
   const loginForm=gate.querySelector('form');
   const rememberEmail=gate.querySelector('#cm-remember-email');
-  try{loginForm.elements.email.value=localStorage.getItem(rememberedEmailKey)||'';}catch{}
+  try{
+    const remembered=localStorage.getItem(rememberedEmailKey)||'';
+    loginForm.elements.email.value=remembered;
+    // 預設不勾選；之前主動勾過、信箱還留著的人才維持勾選
+    rememberEmail.checked=!!remembered;
+  }catch{}
+  const togglePassword=gate.querySelector('#cm-toggle-password');
+  togglePassword.addEventListener('click',()=>{
+    const password=loginForm.elements.password;
+    const show=password.type==='password';
+    password.type=show?'text':'password';
+    togglePassword.textContent=show?'隱藏':'顯示';
+    togglePassword.setAttribute('aria-label',show?'隱藏密碼':'顯示密碼');
+    togglePassword.setAttribute('aria-pressed',String(show));
+    password.focus();
+  });
   rememberEmail.addEventListener('change',()=>{
     if(!rememberEmail.checked)try{localStorage.removeItem(rememberedEmailKey);}catch{}
   });
   gate.querySelector('form').onsubmit=async e=>{
-    e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); btn.disabled=true;
+    e.preventDefault(); const f=e.target; const btn=f.querySelector('#cm-login-submit');
+    if(btn.disabled)return;
+    btn.disabled=true; btn.textContent='登入中…';
     try {
-      const {data,error}=await C.client.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
+      const {data,error}=await C.client.auth.signInWithPassword({email:f.elements.email.value.trim(),password:f.elements.password.value});
       if(error)throw error;
       try{
         if(rememberEmail.checked)localStorage.setItem(rememberedEmailKey,f.elements.email.value.trim());
         else localStorage.removeItem(rememberedEmailKey);
       }catch{}
-      f.password.value=''; await cloudStart(data.session);
+      f.elements.password.value=''; await cloudStart(data.session);
     } catch(err) { gate.querySelector('#cm-login-message').textContent='登入失敗：'+err.message; }
-    finally {btn.disabled=false;}
+    finally {btn.disabled=false; btn.textContent='登入';}
   };
 }
 async function cloudRead() {
@@ -11846,8 +11947,42 @@ function trainingHistory(student) {
     onMount:root=>root.addEventListener('click',e=>{const b=e.target.closest('[data-training-lesson]');if(b){const l=S.lessons.find(x=>x.id===b.dataset.trainingLesson);if(l)trainingSheet(l,student.id);}})});
 }
 function trainingHub() {
-  openSheet({title:'學生訓練歷史',body:`<label>選擇學生<select id="cm-pick-student">${S.students.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>`,
-    confirmLabel:'查看紀錄',onConfirm:f=>{const student=studentById(f.querySelector('select').value);if(student){trainingHistory(student);return false;}toast('請先新增學生');return false;}});
+  // 預設不選人（停在「請選擇學生」），未選不能繼續，防看錯人的紀錄；
+  // 搜尋只縮小名單，不自動選搜尋結果的第一位
+  const students=[...S.students].sort(byStudentName);
+  const options=students.map(s=>[s.id,(s.name||'（未命名）')+(s.status==='archived'?'（封存）':'')]);
+  openSheet({title:'學生訓練歷史',body:`
+      <div class="field">
+        <label for="cm-pick-search">找學生</label>
+        <input id="cm-pick-search" type="search" autocomplete="off" placeholder="搜尋姓名、電話或備註">
+        <span class="hint" id="cm-pick-hint"></span>
+      </div>
+      ${fieldSelect('pickStudent','選擇學生',[['','請選擇學生'],...options],'')}`,
+    confirmLabel:'查看紀錄',
+    onConfirm:f=>{
+      const student=studentById(f.elements.pickStudent.value);
+      if(!student){toast(students.length?'請選擇學生':'請先新增學生');return false;}
+      trainingHistory(student);return false;
+    },
+    onMount:root=>{
+      const box=root.querySelector('#cm-pick-search');
+      const sel=root.querySelector('[name="pickStudent"]');
+      const hint=root.querySelector('#cm-pick-hint');
+      const refresh=()=>{
+        const q=box.value.trim().toLowerCase();
+        const hits=students.filter(st=>!q||[st.name,st.phone,st.notes]
+          .some(f=>(f||'').toLowerCase().includes(q)));
+        const hitIds=new Set(hits.map(st=>st.id));
+        const chosen=sel.value;
+        const keepChosen=!chosen||hitIds.has(chosen);
+        sel.innerHTML=[['','請選擇學生'],...options.filter(([v])=>hitIds.has(v)||(keepChosen&&v===chosen))]
+          .map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+        sel.value=keepChosen?chosen:'';
+        hint.textContent=!q?'':hits.length?`符合的有 ${hits.length} 位`:`找不到「${box.value.trim()}」`;
+      };
+      box.addEventListener('input',refresh);
+      box.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
+    }});
 }
 // 以「所選課程」為截止點回推該份主約進度，不能把今天餘額直接印在所有舊課上。
 // 歷史一期以「下一期結轉」作期末餘額；目前一期才使用目前 remaining。
